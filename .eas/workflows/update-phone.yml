@@ -1,0 +1,43 @@
+# Runs on every push to main.
+# If the change is code, artwork or audio only, it sends an over-the-air update
+# to installed test APKs (preview channel). If the change needs new native code
+# (a new package or permission), it builds a fresh test APK instead.
+name: Update the test app
+
+on:
+  push:
+    branches: ['main']
+
+jobs:
+  fingerprint:
+    name: Fingerprint
+    type: fingerprint
+    environment: preview
+
+  get_android_build:
+    name: Find a matching APK
+    needs: [fingerprint]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      profile: preview
+      platform: android
+      wait_for_in_progress: true
+
+  build_android:
+    name: Build a new test APK
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: preview
+
+  update_android:
+    name: Send update to phones
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    params:
+      branch: preview
+      platform: android
