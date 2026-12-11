@@ -38,6 +38,8 @@ jobs:
     needs: [get_android_build]
     if: ${{ needs.get_android_build.outputs.build_id }}
     type: update
+    environment: preview
     params:
-      branch: preview
+      # Publish to whatever the test APKs' channel points at, rather than naming a branch.
+      channel: preview
       platform: android
