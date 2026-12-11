@@ -66,8 +66,14 @@
       "policy": "fingerprint"
     },
     "updates": {
+      "url": "https://u.expo.dev/8ed0475f-48e1-4e0f-a66c-71f110cb68a4",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8ed0475f-48e1-4e0f-a66c-71f110cb68a4"
+      }
     }
   }
 }
