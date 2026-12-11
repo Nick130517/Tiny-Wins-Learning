@@ -193,7 +193,9 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
         effect('gentle');
       }
       setDone(res.session.scoredRounds);
-      await say(res.line);
+      // In the mini-games the child has already finished the task, so "listen once more" makes no sense.
+      const finishedTask = r.type === 'meteor' || r.type === 'bubbles' || r.type === 'build' || r.type === 'sort';
+      await say(!correct && finishedTask ? 'great_try' : res.line);
       if (alive.current) setMood('happy');
     },
     [round, rng, saveRecords, say],

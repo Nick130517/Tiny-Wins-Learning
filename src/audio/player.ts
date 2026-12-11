@@ -90,25 +90,19 @@ export function stopAudio() {
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Play a clip by manifest key ('words/sat', 'zib/welcome'). Always resolves, even if the clip fails. */
-export async function play(key: string): Promise<void> {
-  stopAudio();
-  const my = token;
-  const p = getPlayer(key);
-  if (!p) {
-    if (__DEV__) console.warn(`[audio] missing clip: ${key}`);
-    await wait(250);
-    return;
-  }
+type Attempt = 'played' | 'failed' | 'interrupted';
+
+/** One go at playing a clip on a given player. */
+async function attempt(key: string, p: AudioPlayer, my: number): Promise<Attempt> {
   current = { key, player: p };
 
   // 1. Make sure it's loaded (give up after 1.5 s).
   const loadStart = Date.now();
   while (!p.isLoaded && Date.now() - loadStart < 1500) {
     await wait(40);
-    if (token !== my) return;
+    if (token !== my) return 'interrupted';
   }
-  if (!p.isLoaded) return;
+  if (!p.isLoaded) return 'failed';
 
   // 2. Start from the beginning.
   try {
@@ -116,40 +110,63 @@ export async function play(key: string): Promise<void> {
   } catch {
     // ignore
   }
-  if (token !== my) return;
+  if (token !== my) return 'interrupted';
   try {
     p.play();
   } catch {
-    return;
+    return 'failed';
   }
 
   // 3. Wait for the end, with a hard limit from the clip's own length.
   const durationMs = (p.duration > 0 ? p.duration * 1000 : 4000) + 400;
   const started = Date.now();
   let sawPlaying = false;
-  await new Promise<void>((resolve) => {
+  return new Promise<Attempt>((resolve) => {
     let done = false;
-    const finish = () => {
+    const finish = (result: Attempt) => {
       if (done) return;
       done = true;
       sub.remove();
       clearInterval(iv);
-      resolve();
+      resolve(result);
     };
-    const sub = p.addListener('playbackStatusUpdate', (s) => {
-      if (s.playing) sawPlaying = true;
-      if (s.didJustFinish) finish();
+    const sub = p.addListener('playbackStatusUpdate', (st) => {
+      if (st.playing) sawPlaying = true;
+      if (st.didJustFinish) finish('played');
     });
     const iv = setInterval(() => {
-      if (token !== my) return finish();
+      if (token !== my) return finish('interrupted');
       if (p.playing) sawPlaying = true;
       const elapsed = Date.now() - started;
-      // Never started (audio focus lost, device quirk): don't make the child wait.
-      if (!sawPlaying && elapsed > 1000 && (p.currentTime ?? 0) === 0) return finish();
-      if (elapsed > durationMs) finish();
+      // Never started (a stale player, audio focus lost, device quirk): don't make the child wait.
+      if (!sawPlaying && elapsed > 900 && (p.currentTime ?? 0) === 0) return finish('failed');
+      if (elapsed > durationMs) finish('played');
     }, 100);
   });
+}
+
+/**
+ * Play a clip by manifest key ('words/sat', 'zib/welcome'). Always resolves, even if the clip fails.
+ * If a clip doesn't start, its player is thrown away and the clip is tried once more on a fresh one.
+ */
+export async function play(key: string): Promise<boolean> {
+  stopAudio();
+  const my = token;
+  const p = getPlayer(key);
+  if (!p) {
+    if (__DEV__) console.warn(`[audio] missing clip: ${key}`);
+    await wait(250);
+    return false;
+  }
+  let result = await attempt(key, p, my);
+  if (result === 'failed' && token === my) {
+    cache.delete(key);
+    release(p);
+    const fresh = getPlayer(key);
+    if (fresh) result = await attempt(key, fresh, my);
+  }
   if (token === my) current = null;
+  return result === 'played';
 }
 
 /** Play several clips with a short gap, e.g. the sounds of a word one by one. */

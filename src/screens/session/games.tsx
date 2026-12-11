@@ -1,7 +1,7 @@
 // The new mini-games: Meteor catch, Bubble pop, Build-a-word and Earth or alien.
 // Each is one "round" for the coach: it gets a target from the coach and reports one answer back.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, Easing, Platform, Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { native, PlanetArt } from '../../components/art';
 import { MeteorArt, Ufo } from '../../components/extras';
@@ -13,6 +13,8 @@ import { colors, fonts } from '../../theme';
 import { ListenButton, Tile, type TileState } from './parts';
 import type { RoundApi } from './rounds';
 
+// Native fires onPressIn the moment a finger lands; the web version waits 50 ms unless told not to.
+const INSTANT = (Platform.OS === 'web' ? { delayPressIn: 0 } : {}) as object;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const soundOf = (id: string) => uk.sounds.find((s) => s.id === id)!;
 const wordOf = (id: string) => uk.words.find((w) => w.id === id)!;
@@ -90,7 +92,10 @@ function Meteor({
   const opacity = pop.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   return (
     <Animated.View style={{ position: 'absolute', left: x, top: 0, opacity, transform: [{ translateY: y }, { translateX: wobble }, { scale }] }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Meteor ${letter}`} onPress={onTap} disabled={state !== 'falling'} hitSlop={10}>
+      {/* onPressIn, not onPress: a moving target drifts away from where the finger landed, and Android then cancels onPress.
+          No `disabled` prop: switching it on in the middle of a press leaves the touch stuck, so the next tap is lost.
+          The round ignores taps on meteors that are already caught instead. */}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Meteor ${letter}`} onPressIn={onTap} {...INSTANT} hitSlop={16}>
         <MeteorArt letter={letter} size={76} colour={state === 'hit' ? colors.star : colors.orange} />
       </Pressable>
     </Animated.View>
@@ -142,7 +147,8 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
     if (finished.current) return;
     finished.current = true;
     if (allCaught) setStates((s) => s.map((x) => (x === 'falling' ? 'bonk' : x)));
-    const ok = wrong.current === 0 && caughtNow >= Math.max(1, hits - 1);
+    // One slip is fine: a child who catches (nearly) all of them has got it.
+    const ok = wrong.current <= 1 && caughtNow >= Math.max(1, hits - 1);
     await api.answer(ok, firstHitMs.current ?? 6000);
     if (api.alive()) api.done();
   };
@@ -158,6 +164,7 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
     tapFeedback();
     if (round.drops[i] === round.target) {
       effect('star');
+      play(target.audio); // hear the sound you caught
       if (firstHitMs.current == null) firstHitMs.current = Date.now() - started.current;
       const got = caught + 1;
       setCaught(got);
@@ -225,7 +232,7 @@ function Bubble({ letter, size, state, onTap, delay }: { letter: string; size: n
   const opacity = pop.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 1, 0] });
   return (
     <Animated.View style={{ width: size, height: size, opacity, transform: [{ translateY }, { translateX: shake }, { scale }] }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Bubble ${letter}`} onPress={onTap} disabled={state === 'popped'} style={{ flex: 1 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Bubble ${letter}`} onPressIn={onTap} {...INSTANT} style={{ flex: 1 }}>
         <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
           <Circle cx={50} cy={50} r={46} fill="rgba(205,235,255,0.35)" stroke={colors.cream} strokeWidth={4} />
           <Path d="M24 38 Q30 24 44 22" stroke={colors.white} strokeWidth={7} fill="none" strokeLinecap="round" />
@@ -250,26 +257,35 @@ export function BubblesRound({ round, api }: { round: Extract<Round, { type: 'bu
   const finished = useRef(false);
   const size = round.bubbles.length > 6 ? 92 : 104;
 
+  const statesRef = useRef(states);
+  statesRef.current = states;
+
   useEffect(() => {
     preload([target.audio]);
-    play(target.audio).then(() => {
+    (async () => {
+      await wait(300); // let the last clip let go of the speaker
+      if (!api.alive()) return;
+      await play(target.audio);
       started.current = Date.now();
-    });
+    })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tap = async (i: number) => {
+    const states = statesRef.current;
     if (finished.current || states[i] === 'popped') return;
     tapFeedback();
     if (round.bubbles[i] === round.target) {
       effect('sparkle');
+      play(target.audio); // hear the sound you popped
       if (firstMs.current == null) firstMs.current = Date.now() - started.current;
       const next = states.map((s, j) => (j === i ? 'popped' : s)) as typeof states;
+      statesRef.current = next;
       setStates(next);
       const got = next.filter((s, j) => s === 'popped' && round.bubbles[j] === round.target).length;
       if (got >= hits) {
         finished.current = true;
         await wait(350);
-        await api.answer(wrong.current === 0, firstMs.current ?? 5000);
+        await api.answer(wrong.current <= 1, firstMs.current ?? 5000);
         if (api.alive()) api.done();
       }
     } else {
@@ -333,7 +349,7 @@ export function BuildRound({ round, api }: { round: Extract<Round, { type: 'buil
         setGlow(true);
         effect('sparkle');
         await play(word.audio);
-        await api.answer(mistakes.current === 0, Date.now() - started.current);
+        await api.answer(mistakes.current <= 1, Date.now() - started.current);
         if (api.alive()) api.done();
       }
     } else {
