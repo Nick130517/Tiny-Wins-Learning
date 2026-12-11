@@ -10,6 +10,7 @@ import { store } from '../data/store';
 import type { Records } from '../coach/coach';
 import type { SessionLog } from '../data/types';
 import { alienPalette, colors, fonts } from '../theme';
+import { checkNow, runningLabel, updatesEnabled, type CheckResult } from '../app/updates';
 import { downloadOfflineModel, listeningSupported, micGranted, offlineModelState, requestMic } from '../audio/listen';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -224,6 +225,8 @@ export default function ParentScreen() {
           />
         </Card>
 
+        <UpdatesCard />
+
         <Card style={{ marginRight: 6 }}>
           <H2>Privacy</H2>
           <Body style={{ fontSize: 15, marginTop: 4 }}>
@@ -383,5 +386,37 @@ function SmallLink({ label, onPress, danger }: { label: string; onPress: () => v
     >
       <Text style={{ fontFamily: fonts.heading, fontSize: 15, color: danger ? colors.coral : colors.sky, textDecorationLine: 'underline' }}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** Shows which update is running, with a button to fetch a newer one straight away. */
+function UpdatesCard() {
+  const [status, setStatus] = useState<CheckResult | 'checking' | null>(null);
+  const message: Record<CheckResult | 'checking', string> = {
+    checking: 'Checking…',
+    none: 'You have the newest version.',
+    reloading: 'New version found. Restarting…',
+    failed: "Couldn't reach the update server. Check the internet connection and try again.",
+    off: 'Updates are off in this version.',
+  };
+  return (
+    <Card style={{ marginRight: 6 }}>
+      <H2>App updates</H2>
+      <Body style={{ fontSize: 15, marginTop: 4 }}>{runningLabel()}</Body>
+      {updatesEnabled() ? (
+        <Button
+          label={status === 'checking' ? 'Checking…' : 'Check for updates'}
+          size="sm"
+          colour={colors.white}
+          style={{ marginTop: 12, alignSelf: 'flex-start' }}
+          onPress={async () => {
+            if (status === 'checking') return;
+            setStatus('checking');
+            setStatus(await checkNow());
+          }}
+        />
+      ) : null}
+      {status && status !== 'checking' ? <Body style={{ fontSize: 14, color: colors.inkSoft, marginTop: 8 }}>{message[status]}</Body> : null}
+    </Card>
   );
 }

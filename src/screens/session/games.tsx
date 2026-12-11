@@ -44,6 +44,14 @@ function Catches({ total, got }: { total: number; got: number }) {
 
 // ------------------------------------------------------------------------------------------------
 // Meteor catch: letters fall from the sky; tap the ones with the sound Zib says.
+//
+// Taps are caught by the play area itself, which works out which meteor is under the finger
+// from where each one should be by now. Buttons that move (native-driver animations) don't
+// reliably receive taps on Android, so the meteors themselves don't take touches at all.
+
+const METEOR = 76;
+const START_Y = -130;
+const TOUCH_SLOP = 22;
 
 type DropState = 'falling' | 'hit' | 'bonk' | 'landed';
 
@@ -53,7 +61,6 @@ function Meteor({
   fallTo,
   duration,
   state,
-  onTap,
   onLanded,
 }: {
   letter: string;
@@ -61,10 +68,9 @@ function Meteor({
   fallTo: number;
   duration: number;
   state: DropState;
-  onTap: () => void;
   onLanded: () => void;
 }) {
-  const y = useRef(new Animated.Value(-130)).current;
+  const y = useRef(new Animated.Value(START_Y)).current;
   const pop = useRef(new Animated.Value(0)).current;
   const wobble = useRef(new Animated.Value(0)).current;
   const anim = useRef<Animated.CompositeAnimation | null>(null);
@@ -91,13 +97,12 @@ function Meteor({
   const scale = pop.interpolate({ inputRange: [0, 1], outputRange: [1, state === 'hit' ? 1.7 : 0.6] });
   const opacity = pop.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   return (
-    <Animated.View style={{ position: 'absolute', left: x, top: 0, opacity, transform: [{ translateY: y }, { translateX: wobble }, { scale }] }}>
-      {/* onPressIn, not onPress: a moving target drifts away from where the finger landed, and Android then cancels onPress.
-          No `disabled` prop: switching it on in the middle of a press leaves the touch stuck, so the next tap is lost.
-          The round ignores taps on meteors that are already caught instead. */}
-      <Pressable accessibilityRole="button" accessibilityLabel={`Meteor ${letter}`} onPressIn={onTap} {...INSTANT} hitSlop={16}>
-        <MeteorArt letter={letter} size={76} colour={state === 'hit' ? colors.star : colors.orange} />
-      </Pressable>
+    <Animated.View
+      pointerEvents="none"
+      accessibilityLabel={`Meteor ${letter}`}
+      style={{ position: 'absolute', left: x, top: 0, opacity, transform: [{ translateY: y }, { translateX: wobble }, { scale }] }}
+    >
+      <MeteorArt letter={letter} size={METEOR} colour={state === 'hit' ? colors.star : colors.orange} />
     </Animated.View>
   );
 }
@@ -125,6 +130,13 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
     return out;
   }, [round.drops]);
   const fallMs = api.easy ? 6200 : 5200;
+  const spawnAt = useRef<number[]>([]);
+  const areaRef = useRef<React.ComponentRef<typeof View>>(null);
+  const origin = useRef({ x: 0, y: 0 });
+  const measureArea = () =>
+    areaRef.current?.measure((_x: number, _y: number, _w: number, _h: number, pageX: number, pageY: number) => {
+      if (pageX != null && pageY != null) origin.current = { x: pageX, y: pageY };
+    });
 
   useEffect(() => {
     preload([target.audio, ...round.drops.map((d) => soundOf(d).audio)]);
@@ -134,6 +146,7 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
       started.current = Date.now();
       for (let i = 0; i < round.drops.length; i++) {
         if (cancelled || !api.alive() || finished.current) return;
+        spawnAt.current[i] = Date.now();
         setSpawned(i + 1);
         await wait(1150);
       }
@@ -178,28 +191,69 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
     }
   };
 
+  const laneX = (i: number, w: number) => (w / 4) * lanes[i] + (w / 4 - METEOR) / 2;
+
+  /** Which falling meteor is under this point (play-area coordinates)? Nearest wins. */
+  const meteorAt = (px: number, py: number): number | null => {
+    if (!area) return null;
+    const now = Date.now();
+    let best: number | null = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < spawnAt.current.length; i++) {
+      if (states[i] !== 'falling' || spawnAt.current[i] == null) continue;
+      const t = Math.min(1, (now - spawnAt.current[i]) / fallMs);
+      const top = START_Y + (area.h - 40 - START_Y) * t;
+      const left = laneX(i, area.w);
+      const inside =
+        px >= left - TOUCH_SLOP && px <= left + METEOR + TOUCH_SLOP && py >= top - TOUCH_SLOP && py <= top + METEOR * 1.25 + TOUCH_SLOP;
+      if (!inside) continue;
+      const d = Math.hypot(px - (left + METEOR / 2), py - (top + METEOR * 0.6));
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return best;
+  };
+
+  const onTouch = (e: { nativeEvent: { pageX: number; pageY: number } }) => {
+    const i = meteorAt(e.nativeEvent.pageX - origin.current.x, e.nativeEvent.pageY - origin.current.y);
+    if (i != null) tap(i);
+  };
+
   return (
     <View style={{ flex: 1, alignSelf: 'stretch', minHeight: 380 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6 }}>
         <ListenButton onPress={() => play(target.audio)} />
         <Catches total={hits} got={caught} />
       </View>
-      <View onLayout={onLayout} style={{ flex: 1, marginTop: 6, overflow: 'hidden' }}>
+      <View
+        ref={areaRef}
+        onLayout={(e) => {
+          onLayout(e);
+          measureArea();
+        }}
+        onStartShouldSetResponder={() => true}
+        onResponderGrant={(e) => {
+          measureArea(); // cheap, and keeps the origin right if the layout shifted
+          onTouch(e);
+        }}
+        style={{ flex: 1, marginTop: 6, overflow: 'hidden' }}
+      >
         {area &&
           round.drops.slice(0, spawned).map((d, i) => (
             <Meteor
               key={i}
               letter={soundOf(d).grapheme}
-              x={(area.w / 4) * lanes[i] + (area.w / 4 - 76) / 2}
+              x={laneX(i, area.w)}
               fallTo={area.h - 40}
               duration={fallMs}
               state={states[i]}
-              onTap={() => tap(i)}
               onLanded={() => setStates((s) => s.map((x, j) => (j === i && x === 'falling' ? 'landed' : x)))}
             />
           ))}
         {/* the ground */}
-        <View style={{ position: 'absolute', left: -20, right: -20, bottom: -30, height: 60, borderRadius: 999, backgroundColor: colors.inkSoft, opacity: 0.6 }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: -20, right: -20, bottom: -30, height: 60, borderRadius: 999, backgroundColor: colors.inkSoft, opacity: 0.6 }} />
       </View>
     </View>
   );

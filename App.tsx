@@ -11,6 +11,7 @@ import { Andika_400Regular } from '@expo-google-fonts/andika/400Regular';
 import { Andika_700Bold } from '@expo-google-fonts/andika/700Bold';
 import { AppProvider, useApp } from './src/app/AppContext';
 import { initAudio } from './src/audio/player';
+import { applyOnLaunch } from './src/app/updates';
 import WelcomeScreen from './src/screens/WelcomeScreen';
 import HubScreen from './src/screens/HubScreen';
 import MapScreen from './src/screens/MapScreen';
@@ -57,6 +58,7 @@ export default function App() {
 
   useEffect(() => {
     initAudio();
+    applyOnLaunch();
   }, []);
 
   useEffect(() => {
