@@ -5,16 +5,20 @@
 // - A clip that hasn't loaded within ~1.5 s, or hasn't started ~1 s after play(), is skipped:
 //   play() always resolves quickly, so a game never waits on silent audio.
 // - After the microphone has been used, call reclaimAudio() so playback gets the speaker back.
+// - Few players at once: every loaded player holds one of the phone's limited audio decoders.
+//   With too many alive, new ones fail to load at random (silence, then a delay). Keep it small.
+// - 'mixWithOthers' means no Android "audio focus" requests: with focus on, the system could
+//   refuse or delay playback, or pause every player when something else made a sound.
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { audioManifest } from '../content/audioManifest';
 
-const MAX_CACHED = 28;
+const MAX_CACHED = 6;
 const cache = new Map<string, AudioPlayer>(); // insertion order = least recently used first
 let current: { key: string; player: AudioPlayer } | null = null;
 let token = 0;
 let effectsOn = true;
 
-const AUDIO_MODE = { playsInSilentMode: true, shouldPlayInBackground: false, interruptionMode: 'duckOthers' } as const;
+const AUDIO_MODE = { playsInSilentMode: true, shouldPlayInBackground: false, interruptionMode: 'mixWithOthers' } as const;
 
 export async function initAudio() {
   try {
@@ -56,7 +60,7 @@ function getPlayer(key: string): AudioPlayer | null {
     return p;
   }
   try {
-    p = createAudioPlayer(src);
+    p = createAudioPlayer(src, { updateInterval: 100 });
   } catch {
     return null;
   }
@@ -73,7 +77,7 @@ function getPlayer(key: string): AudioPlayer | null {
 
 /** Warm up clips a round is about to use, so they play instantly. */
 export function preload(keys: string[]) {
-  for (const k of keys.slice(0, 12)) getPlayer(k);
+  for (const k of keys.slice(0, 3)) getPlayer(k);
 }
 
 export function stopAudio() {
