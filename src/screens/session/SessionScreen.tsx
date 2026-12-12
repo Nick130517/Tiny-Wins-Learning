@@ -25,11 +25,14 @@ import {
   type Round,
   type SessionState,
 } from '../../coach/coach';
-import { effect, play, stopAudio, zibKey } from '../../audio/player';
+import { effect, hasClip, play, stopAudio, zibKey } from '../../audio/player';
 import { listeningSupported, micGranted } from '../../audio/listen';
 import { colors, fonts } from '../../theme';
 import { StarBurst } from './parts';
-import { BlendRound, DanceBreakRound, NewSoundRound, RealOrAlienRound, SoundHuntRound, TrickyRound, WordMatchRound, type RoundApi } from './rounds';
+import { NewSoundRound, RealOrAlienRound, SoundHuntRound, TrickyRound, WordMatchRound, type RoundApi } from './rounds';
+import { BlendRound } from './Blend';
+import { DanceBreakRound } from './Dance';
+import { stopMusic } from '../../audio/music';
 import { BubblesRound, BuildRound, MeteorRound, SortRound } from './games';
 import type { SessionSummary } from './types';
 
@@ -45,7 +48,7 @@ const INTRO_LINE: Record<GameId, ZibLineKey> = {
 export default function SessionScreen({ planetId, game }: { planetId: number; game: GameId }) {
   useKeepAwake();
   const app = useApp();
-  const { settings, saveRecords, replace, back, finishGame } = app;
+  const { settings, saveRecords, replace, back, finishGame, updateMeta } = app;
   const length = Math.max(3, Math.round((GAME_LENGTH[game] * settings.sessionLength) / 8));
 
   const rng = useRef(mulberry32(Date.now() % 2147483647)).current;
@@ -63,7 +66,14 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
     newSounds: [] as string[],
     rescuedBefore: rescuedAliens(uk, app.records),
     scoredAtIntro: -99, // space new sounds out: at least 2 marked questions between introductions
+    danced: false,
   });
+  const tips = useRef<string[]>(app.meta.tips);
+  const crew = useRef(
+    rescuedAliens(uk, app.records)
+      .map((id) => uk.aliens.find((a) => a.id === id))
+      .filter((a): a is NonNullable<typeof a> => !!a),
+  );
 
   const [round, setRound] = useState<Round | null>(null);
   const [roundId, setRoundId] = useState(0);
@@ -85,7 +95,10 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
     if (!alive.current) return;
     setLine(uk.zibLines[key]);
     setTalking(true);
-    await play(zibKey(key));
+    // A line that hasn't been recorded yet borrows a similar line's clip (or stays silent).
+    const fallback = uk.zibLineFallback[key];
+    const clip = hasClip(zibKey(key)) || !fallback ? key : fallback;
+    await play(zibKey(clip));
     if (alive.current) setTalking(false);
   }, []);
 
@@ -94,6 +107,7 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
       if (!alive.current) return;
       alive.current = false;
       stopAudio();
+      stopMusic();
       const s = summary.current;
       const after = rescuedAliens(uk, records.current);
       const reward = await finishGame({
@@ -106,6 +120,7 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
         stars: session.current.stars,
         finished,
         records: records.current,
+        danced: s.danced,
       });
       const result: SessionSummary = {
         planetId,
@@ -150,6 +165,7 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
     }
     answered.current = false;
     roundCount.current += 1;
+    if (r.type === 'dance-break') summary.current.danced = true;
     setMood(r.type === 'dance-break' ? 'cheer' : 'happy');
     setRound(r);
     setRoundId((n) => n + 1);
@@ -163,8 +179,18 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
       setDone(session.current.scoredRounds);
       setDance((d) => d + 1);
     }
+    if (round?.type === 'dance-break' && roundCount.current === 0) {
+      // The game opened with a dance: now Zib introduces the game.
+      setRound(null);
+      (async () => {
+        setMood('happy');
+        await say(INTRO_LINE[game]);
+        next();
+      })();
+      return;
+    }
     next();
-  }, [round, next]);
+  }, [round, next, say, game]);
 
   const answer = useCallback(
     async (correct: boolean, ms: number) => {
@@ -214,6 +240,15 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
     easy: session.current.easyNext || session.current.missStreak >= 2,
     first: roundCount.current <= 1,
     game,
+    seenTip: (id: string) => tips.current.includes(id),
+    markTip: (id: string) => {
+      if (tips.current.includes(id)) return;
+      tips.current = [...tips.current, id];
+      updateMeta((m) => ({ ...m, tips: m.tips.includes(id) ? m.tips : [...m.tips, id] })).catch(() => {});
+    },
+    crew: crew.current,
+    outfits: app.meta.outfits,
+    zibDance: () => setDance((d) => d + 1),
   };
 
   useEffect(() => {
@@ -221,6 +256,14 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
     (async () => {
       const firstEver = Object.keys(records.current).length === 0;
       setMood('cheer');
+      // Every third game opens with a dance break (not on the very first game).
+      if (!firstEver && app.meta.gamesSinceDance >= 2) {
+        summary.current.danced = true;
+        setMood('cheer');
+        setRound({ type: 'dance-break' });
+        setRoundId((n) => n + 1);
+        return; // the dance's "Back to the mission" button carries on with the intro below
+      }
       await say(firstEver ? 'welcome' : INTRO_LINE[game]);
       if (firstEver && game !== 'quiz') await say(INTRO_LINE[game]);
       next();
@@ -228,6 +271,7 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
     return () => {
       alive.current = false;
       stopAudio();
+      stopMusic();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -267,6 +311,7 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
           label="Pause"
           onPress={() => {
             stopAudio();
+            stopMusic();
             setPaused(true);
           }}
         >

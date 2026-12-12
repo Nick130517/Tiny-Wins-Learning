@@ -13,6 +13,8 @@ export interface ProfileMeta {
   missionsDone: number;
   missionDoneOn: string | null;
   planetsSeen: number[]; // planets whose "new planet" moment has been shown
+  gamesSinceDance: number; // a dance break opens every third game
+  tips: string[]; // one-time explanations already shown (e.g. Zib's sound-it-out demo)
 }
 
 export function emptyMeta(): ProfileMeta {
@@ -27,6 +29,8 @@ export function emptyMeta(): ProfileMeta {
     missionsDone: 0,
     missionDoneOn: null,
     planetsSeen: [1],
+    gamesSinceDance: 0,
+    tips: [],
   };
 }
 
@@ -45,6 +49,8 @@ export function normaliseMeta(raw: unknown): ProfileMeta {
     owned: Array.isArray(m.owned) ? m.owned : [],
     stickers: Array.isArray(m.stickers) ? m.stickers : [],
     planetsSeen: Array.isArray(m.planetsSeen) ? m.planetsSeen : [1],
+    gamesSinceDance: typeof m.gamesSinceDance === 'number' ? m.gamesSinceDance : 0,
+    tips: Array.isArray(m.tips) ? m.tips : [],
   };
 }
 

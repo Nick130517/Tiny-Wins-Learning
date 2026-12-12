@@ -19,6 +19,96 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const soundOf = (id: string) => uk.sounds.find((s) => s.id === id)!;
 const wordOf = (id: string) => uk.words.find((w) => w.id === id)!;
 
+/**
+ * How a "catch the sound" game starts and keeps going:
+ * the target sound plays twice, a 3-2-1-Go countdown runs, then play starts ("live").
+ * While playing, the sound is repeated every few seconds so nobody forgets it.
+ */
+function useSoundStart(audio: string, api: RoundApi) {
+  const [live, setLive] = useState(false);
+  const [count, setCount] = useState<string | null>(null);
+  const lastSound = useRef(0);
+  const over = useRef(false);
+  const pop = useRef(new Animated.Value(0)).current;
+
+  const show = (label: string, sfx: 'count' | 'go') => {
+    setCount(label);
+    effect(sfx);
+    pop.setValue(0);
+    Animated.spring(pop, { toValue: 1, friction: 4, tension: 140, useNativeDriver: native }).start();
+  };
+
+  /** Runs the start-up. Resolves when play begins (or straight away if the round has gone). */
+  const begin = async () => {
+    await wait(300); // let the last clip let go of the speaker
+    if (!api.alive()) return;
+    await play(audio);
+    if (!api.alive()) return;
+    await wait(450);
+    await play(audio);
+    for (const n of ['3', '2', '1']) {
+      if (!api.alive()) return;
+      show(n, 'count');
+      await wait(700);
+    }
+    if (!api.alive()) return;
+    show('Go!', 'go');
+    lastSound.current = Date.now();
+    setLive(true);
+    await wait(550);
+    setCount(null);
+  };
+
+  /** Call whenever the game plays the target sound itself (a correct tap), so the reminder waits. */
+  const heard = () => {
+    lastSound.current = Date.now();
+  };
+
+  useEffect(() => {
+    if (!live) return;
+    const iv = setInterval(() => {
+      if (over.current || !api.alive()) return;
+      if (Date.now() - lastSound.current > 5000) {
+        lastSound.current = Date.now();
+        play(audio);
+      }
+    }, 500);
+    return () => clearInterval(iv);
+  }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const overlay =
+    count != null ? (
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View
+          style={{
+            width: 150,
+            height: 150,
+            borderRadius: 75,
+            backgroundColor: count === 'Go!' ? colors.leaf : colors.star,
+            borderWidth: 4,
+            borderColor: colors.ink,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pop.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }),
+            transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
+          }}
+        >
+          <Text style={{ fontFamily: fonts.headingBold, fontSize: count === 'Go!' ? 54 : 76, color: colors.ink }}>{count}</Text>
+        </Animated.View>
+      </View>
+    ) : null;
+
+  return {
+    live,
+    begin,
+    heard,
+    overlay,
+    stop: () => {
+      over.current = true;
+    },
+  };
+}
+
 function useArea() {
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
@@ -131,6 +221,7 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
   }, [round.drops]);
   const fallMs = api.easy ? 6200 : 5200;
   const spawnAt = useRef<number[]>([]);
+  const start = useSoundStart(target.audio, api);
   const areaRef = useRef<React.ComponentRef<typeof View>>(null);
   const origin = useRef({ x: 0, y: 0 });
   const measureArea = () =>
@@ -142,7 +233,7 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
     preload([target.audio, ...round.drops.map((d) => soundOf(d).audio)]);
     let cancelled = false;
     (async () => {
-      await play(target.audio);
+      await start.begin();
       started.current = Date.now();
       for (let i = 0; i < round.drops.length; i++) {
         if (cancelled || !api.alive() || finished.current) return;
@@ -159,6 +250,7 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
   const end = async (allCaught: boolean, caughtNow: number) => {
     if (finished.current) return;
     finished.current = true;
+    start.stop();
     if (allCaught) setStates((s) => s.map((x) => (x === 'falling' ? 'bonk' : x)));
     // One slip is fine: a child who catches (nearly) all of them has got it.
     const ok = wrong.current <= 1 && caughtNow >= Math.max(1, hits - 1);
@@ -178,6 +270,7 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
     if (round.drops[i] === round.target) {
       effect('star');
       play(target.audio); // hear the sound you caught
+      start.heard();
       if (firstHitMs.current == null) firstHitMs.current = Date.now() - started.current;
       const got = caught + 1;
       setCaught(got);
@@ -254,6 +347,7 @@ export function MeteorRound({ round, api }: { round: Extract<Round, { type: 'met
           ))}
         {/* the ground */}
         <View pointerEvents="none" style={{ position: 'absolute', left: -20, right: -20, bottom: -30, height: 60, borderRadius: 999, backgroundColor: colors.inkSoft, opacity: 0.6 }} />
+        {start.overlay}
       </View>
     </View>
   );
@@ -313,24 +407,24 @@ export function BubblesRound({ round, api }: { round: Extract<Round, { type: 'bu
 
   const statesRef = useRef(states);
   statesRef.current = states;
+  const start = useSoundStart(target.audio, api);
 
   useEffect(() => {
     preload([target.audio]);
-    (async () => {
-      await wait(300); // let the last clip let go of the speaker
-      if (!api.alive()) return;
-      await play(target.audio);
+    start.begin().then(() => {
       started.current = Date.now();
-    })();
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tap = async (i: number) => {
     const states = statesRef.current;
-    if (finished.current || states[i] === 'popped') return;
+    // Bubbles only wake up at "Go!"
+    if (!start.live || finished.current || states[i] === 'popped') return;
     tapFeedback();
     if (round.bubbles[i] === round.target) {
       effect('sparkle');
       play(target.audio); // hear the sound you popped
+      start.heard();
       if (firstMs.current == null) firstMs.current = Date.now() - started.current;
       const next = states.map((s, j) => (j === i ? 'popped' : s)) as typeof states;
       statesRef.current = next;
@@ -338,6 +432,7 @@ export function BubblesRound({ round, api }: { round: Extract<Round, { type: 'bu
       const got = next.filter((s, j) => s === 'popped' && round.bubbles[j] === round.target).length;
       if (got >= hits) {
         finished.current = true;
+        start.stop();
         await wait(350);
         await api.answer(wrong.current <= 1, firstMs.current ?? 5000);
         if (api.alive()) api.done();
@@ -348,6 +443,7 @@ export function BubblesRound({ round, api }: { round: Extract<Round, { type: 'bu
       setStates((s) => s.map((x, j) => (j === i ? 'wrong' : x)));
       setTimeout(() => setStates((s) => s.map((x, j) => (j === i && x === 'wrong' ? 'idle' : x))), 450);
       play(target.audio);
+      start.heard();
     }
   };
 
@@ -357,12 +453,15 @@ export function BubblesRound({ round, api }: { round: Extract<Round, { type: 'bu
         <ListenButton onPress={() => play(target.audio)} />
         <Catches total={hits} got={popped} />
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, maxWidth: size * 3 + 30 }}>
-        {round.bubbles.map((b, i) => (
-          <View key={i} style={{ marginTop: (i % 3) * 8 }}>
-            <Bubble letter={soundOf(b).grapheme} size={size} state={states[i]} onTap={() => tap(i)} delay={(i * 230) % 900} />
-          </View>
-        ))}
+      <View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, maxWidth: size * 3 + 30, opacity: start.live ? 1 : 0.45 }}>
+          {round.bubbles.map((b, i) => (
+            <View key={i} style={{ marginTop: (i % 3) * 8 }}>
+              <Bubble letter={soundOf(b).grapheme} size={size} state={states[i]} onTap={() => tap(i)} delay={(i * 230) % 900} />
+            </View>
+          ))}
+        </View>
+        {start.overlay}
       </View>
     </View>
   );

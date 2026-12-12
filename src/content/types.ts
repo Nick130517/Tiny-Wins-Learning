@@ -90,7 +90,22 @@ export type ZibLineKey =
   | 'build_done'
   | 'new_planet'
   | 'yum'
-  | 'game_done';
+  | 'game_done'
+  | 'dance_come_on'
+  | 'dance_jump'
+  | 'dance_spin'
+  | 'dance_wiggle'
+  | 'dance_stomp'
+  | 'dance_arms'
+  | 'dance_freeze'
+  | 'dance_again'
+  | 'dance_done'
+  | 'tap_each'
+  | 'say_fast'
+  | 'watch_me'
+  | 'now_you'
+  | 'hold_say'
+  | 'hold_tip';
 
 export interface LanguagePack {
   id: string;
@@ -102,5 +117,7 @@ export interface LanguagePack {
   trickyWords: TrickyWord[];
   aliens: Alien[];
   zibLines: Record<ZibLineKey, string>;
+  /** Lines still waiting for a recording borrow a similar line's clip until theirs exists. */
+  zibLineFallback: Partial<Record<ZibLineKey, ZibLineKey>>;
   parentTips: Record<SoundId, string>;
 }

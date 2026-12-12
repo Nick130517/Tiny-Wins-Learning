@@ -51,6 +51,7 @@ export interface GameResult {
   stars: number;
   finished: boolean;
   records?: Records; // the freshest records from the game (state may lag by one answer)
+  danced?: boolean; // a dance break happened in this game
 }
 
 export interface RewardOutcome {
@@ -259,7 +260,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (r: GameResult): Promise<RewardOutcome> => {
       const today = dayKey();
       const recs = r.records ?? records;
-      let m = meta;
+      let m: ProfileMeta = { ...meta, gamesSinceDance: r.danced ? 0 : meta.gamesSinceDance + 1 };
       let missionBonus = 0;
       if (r.finished) {
         m = updateStreak(m, today);

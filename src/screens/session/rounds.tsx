@@ -1,15 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, Text, View } from 'react-native';
-import { Alien, native, Zib } from '../../components/art';
-import { tapFeedback } from '../../components/ui';
+import { Text, View } from 'react-native';
 import { uk } from '../../content/packs/uk';
-import type { ZibLineKey } from '../../content/types';
+import type { Alien as AlienSpec, ZibLineKey } from '../../content/types';
 import type { GameId, Round } from '../../coach/coach';
-import { RocketArt } from '../../components/extras';
-import { effect, play } from '../../audio/player';
+import { play } from '../../audio/player';
 import { colors, fonts } from '../../theme';
 import { ListenButton, NextButton, Tile, type TileState } from './parts';
-import { ReadAloudMoment } from './ReadAloud';
 
 export interface RoundApi {
   say: (line: ZibLineKey) => Promise<void>;
@@ -28,6 +24,14 @@ export interface RoundApi {
   /** First round of this game session (so repeated instructions can be skipped later). */
   first: boolean;
   game: GameId;
+  /** One-time explanations: has this child already seen it? */
+  seenTip: (id: string) => boolean;
+  markTip: (id: string) => void;
+  /** The aliens this child has rescued, and what they're wearing (for the dance break). */
+  crew: AlienSpec[];
+  outfits: Record<string, string | null>;
+  /** Make Zib (at the top of the screen) do a dance. */
+  zibDance: () => void;
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -217,183 +221,6 @@ export function RealOrAlienRound({ round, api }: { round: Extract<Round, { type:
       <Text style={{ fontFamily: fonts.body, fontSize: 16, color: colors.lockGrey, textAlign: 'center', maxWidth: 280 }}>
         One is a real word. One is an alien word!
       </Text>
-    </View>
-  );
-}
-
-/** Sound it out: each letter lights up with its sound, then the whole word. Not marked. */
-export function BlendRound({ round, api }: { round: Extract<Round, { type: 'blend' }>; api: RoundApi }) {
-  const word = uk.words.find((w) => w.id === round.word)!;
-  const [lit, setLit] = useState<number | 'all' | null>(null);
-  const [phase, setPhase] = useState<'demo' | 'say' | 'ready'>('demo');
-  const swoosh = useRef(new Animated.Value(0)).current;
-  const launch = useRef(new Animated.Value(0)).current;
-  const [flame, setFlame] = useState(false);
-  const rocket = api.game === 'rocket';
-  const alien = uk.aliens[word.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0) % uk.aliens.length];
-
-  const runDemo = async () => {
-    // Each letter stays lit long enough to see, even for very short sounds like t and p.
-    for (let i = 0; i < word.sounds.length; i++) {
-      if (!api.alive()) return;
-      setLit(i);
-      await Promise.all([play(soundAudio(word.sounds[i])), wait(700)]);
-      setLit(null);
-      await wait(200);
-    }
-    if (!api.alive()) return;
-    setLit(null);
-    await api.say('blend');
-    if (!api.alive()) return;
-    swoosh.setValue(0);
-    Animated.timing(swoosh, { toValue: 1, duration: 650, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
-    setLit('all');
-    if (rocket) {
-      setFlame(true);
-      effect('whoosh');
-      Animated.timing(launch, { toValue: 1, duration: 1300, easing: Easing.in(Easing.quad), useNativeDriver: native }).start();
-    }
-    await play(word.audio);
-    setLit(null);
-  };
-
-  useEffect(() => {
-    // Safety net: never leave the child waiting if audio misbehaves.
-    const t = setTimeout(() => setPhase((p) => (p === 'demo' ? (api.sayItMoments ? 'say' : 'ready') : p)), 14000);
-    (async () => {
-      if (api.first || !rocket) await api.say('sound_out');
-      if (!api.alive()) return;
-      await runDemo();
-      if (!api.alive()) return;
-      if (api.sayItMoments) {
-        setPhase('say');
-        await api.say('say_it');
-      } else setPhase('ready');
-    })();
-    return () => clearTimeout(t);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const graphemes = word.sounds.map((s) => uk.sounds.find((x) => x.id === s)!.grapheme);
-  return (
-    <View style={{ alignItems: 'center', gap: 22 }}>
-      {rocket ? (
-        <Animated.View
-          style={{
-            height: 96,
-            justifyContent: 'flex-end',
-            transform: [
-              { translateY: launch.interpolate({ inputRange: [0, 1], outputRange: [0, -700] }) },
-              { rotate: launch.interpolate({ inputRange: [0, 0.1, 0.2, 1], outputRange: ['0deg', '-4deg', '4deg', '0deg'] }) },
-            ],
-          }}
-        >
-          <RocketArt size={96} flame={flame} />
-        </Animated.View>
-      ) : null}
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        {graphemes.map((g, i) => (
-          <View key={i} style={{ alignItems: 'center' }}>
-            <Tile
-              text={g}
-              size="small"
-              state={lit === 'all' || lit === i ? 'lit' : 'idle'}
-              label={`Hear ${g}`}
-              onPress={async () => {
-                setLit(i);
-                await play(soundAudio(word.sounds[i]));
-                setLit(null);
-              }}
-            />
-            {/* sound buttons as used in UK classrooms: a dot for one letter, a bar for two letters making one sound */}
-            <View
-              style={{
-                width: g.length > 1 ? 40 : 14,
-                height: g.length > 1 ? 8 : 14,
-                borderRadius: 7,
-                backgroundColor: colors.star,
-                borderWidth: 2.5,
-                borderColor: colors.ink,
-                marginTop: g.length > 1 ? 13 : 10,
-              }}
-            />
-          </View>
-        ))}
-      </View>
-      <Animated.View
-        style={{
-          height: 8,
-          borderRadius: 4,
-          backgroundColor: colors.star,
-          borderWidth: 2,
-          borderColor: colors.ink,
-          width: swoosh.interpolate({ inputRange: [0, 1], outputRange: [0, graphemes.length * 74 + 10 * (graphemes.length - 1)] }),
-          marginTop: -10,
-        }}
-      />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Hear the whole word"
-        onPress={async () => {
-          tapFeedback();
-          setLit('all');
-          await play(word.audio);
-          setLit(null);
-        }}
-      >
-        <Text style={{ fontFamily: fonts.heading, fontSize: 18, color: colors.cream, textDecorationLine: 'underline' }}>Hear the whole word</Text>
-      </Pressable>
-
-      {phase === 'say' ? (
-        <ReadAloudMoment
-          word={word.text}
-          wordAudio={word.audio}
-          alien={alien}
-          listen={api.listen}
-          say={api.say}
-          alive={api.alive}
-          onHeard={api.onReadAloud}
-          onDone={api.done}
-        />
-      ) : phase === 'ready' ? (
-        <NextButton onPress={api.done} />
-      ) : (
-        <View style={{ height: 62 }} />
-      )}
-    </View>
-  );
-}
-
-/** Spot frustration: a short, silly break, then an easier round. */
-export function DanceBreakRound({ api }: { api: RoundApi }) {
-  const wiggle = useRef(new Animated.Value(0)).current;
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(wiggle, { toValue: 1, duration: 260, useNativeDriver: native }),
-        Animated.timing(wiggle, { toValue: -1, duration: 260, useNativeDriver: native }),
-      ]),
-    );
-    loop.start();
-    (async () => {
-      await api.say('dance_break');
-      await wait(2500);
-      if (api.alive()) setReady(true);
-    })();
-    return () => loop.stop();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const rotate = wiggle.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] });
-  const up = wiggle.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, -18, 0] });
-  return (
-    <View style={{ alignItems: 'center', gap: 20 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
-        {[0, 1, 2].map((i) => (
-          <Animated.View key={i} style={{ transform: [{ rotate: i === 1 ? rotate : wiggle.interpolate({ inputRange: [-1, 1], outputRange: ['12deg', '-12deg'] }) }, { translateY: i === 1 ? up : 0 }] }}>
-            {i === 1 ? <Zib size={130} mood="cheer" line={colors.cream} /> : <Alien spec={uk.aliens[i * 3]} size={90} line={colors.cream} />}
-          </Animated.View>
-        ))}
-      </View>
-      {ready ? <NextButton label="Back to the mission" onPress={api.done} /> : <View style={{ height: 62 }} />}
     </View>
   );
 }

@@ -187,7 +187,7 @@ export async function playSequence(keys: string[], gapMs = 250, onEach?: (index:
 
 // Sound effects have their own small set of players, so they never interrupt Zib.
 const sfx = new Map<string, AudioPlayer>();
-export type Effect = 'correct' | 'gentle' | 'star' | 'whoosh' | 'tap' | 'munch' | 'sparkle';
+export type Effect = 'correct' | 'gentle' | 'star' | 'whoosh' | 'tap' | 'munch' | 'sparkle' | 'count' | 'go';
 
 export function effect(name: Effect) {
   if (!effectsOn) return;
