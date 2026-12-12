@@ -52,6 +52,7 @@ export interface SessionState {
   pendingIntro: SoundId | null; // a newly unlocked sound to introduce
   stars: number;
   easyNext: boolean;
+  recent: string[]; // the last few round targets, so the same word doesn't keep coming back
 }
 
 export const SOLID_SCORE = 0.7;
@@ -171,14 +172,21 @@ export function planetComplete(pack: LanguagePack, planetId: number, records: Re
   return planet.sounds.every((s) => met(getRecord(records, 'sound', s)));
 }
 
+// Words only come up once their recording exists. The app installs a real check at start-up;
+// until then (and in tests) every word counts as recorded.
+let clipCheck: (audioKey: string) => boolean = () => true;
+export function setClipCheck(fn: (audioKey: string) => boolean) {
+  clipCheck = fn;
+}
+
 export function availableWords(pack: LanguagePack, planetId: number, known: SoundId[]) {
   const set = new Set(known);
-  return pack.words.filter((w) => w.planet <= planetId && w.sounds.every((s) => set.has(s)));
+  return pack.words.filter((w) => w.planet <= planetId && w.sounds.every((s) => set.has(s)) && clipCheck(w.audio));
 }
 
 export function availableAlienWords(pack: LanguagePack, planetId: number, known: SoundId[]) {
   const set = new Set(known);
-  return pack.alienWords.filter((w) => w.planet <= planetId && w.sounds.every((s) => set.has(s)));
+  return pack.alienWords.filter((w) => w.planet <= planetId && w.sounds.every((s) => set.has(s)) && clipCheck(w.audio));
 }
 
 export function availableTricky(pack: LanguagePack, planetId: number, records: Records) {
@@ -232,6 +240,7 @@ function weightedPick<T>(items: T[], weight: (t: T) => number, rng: Rng): T {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+const RECENT_MS = 15 * 60 * 1000;
 
 /** Choose next: weak items and items not seen for a while come up more (spaced repetition). */
 export function needWeight(rec: MasteryRecord, now: number): number {
@@ -271,6 +280,7 @@ export function newSession(planetId: number, targetLength: number, game: GameId 
     pendingIntro: null,
     stars: 0,
     easyNext: false,
+    recent: [],
   };
 }
 
@@ -298,10 +308,26 @@ export function chooseNextRound(pack: LanguagePack, records: Records, session: S
   const tricky = availableTricky(pack, planetId, records);
   const easy = session.easyNext || session.missStreak >= 2;
   const notLast = <T extends { id: string }>(xs: T[]) => (xs.length > 1 ? xs.filter((x) => x.id !== session.lastTarget) : xs);
+  // Words: skip the ones used in the last few rounds (up to 5, never more than half the list).
+  const fresh = <T extends { id: string }>(xs: T[]) => {
+    const k = Math.min(5, Math.floor(xs.length / 2));
+    const block = new Set((session.recent ?? []).slice(-k));
+    const left = k > 0 ? xs.filter((x) => !block.has(x.id)) : xs;
+    return left.length ? left : notLast(xs);
+  };
+  // Across games: something seen in the last quarter of an hour comes up much less.
+  const notJustSeen = (rec: MasteryRecord) => (rec.lastSeen && now - rec.lastSeen < RECENT_MS ? 0.3 : 1);
 
   // This planet's sounds and words come up most; earlier ones are mixed in as review.
   const soundW = (s: string) => needWeight(getRecord(records, 'sound', s), now) * (here.has(s) ? 2.5 : 1);
-  const wordW = (w: { id: string; planet: number }) => needWeight(getRecord(records, 'word', w.id), now) * (w.planet === planetId ? 2.5 : 1);
+  const wordW = (w: { id: string; planet: number }) => {
+    const rec = getRecord(records, 'word', w.id);
+    return needWeight(rec, now) * (w.planet === planetId ? 2.5 : 1) * notJustSeen(rec);
+  };
+  const alienW = (a: { id: string }) => {
+    const rec = getRecord(records, 'alien', a.id);
+    return needWeight(rec, now) * notJustSeen(rec);
+  };
 
   const soundTargets = askable(known.filter((s) => here.has(s) ? metHere.includes(s) : true));
   const pickSound = (): SoundId => {
@@ -373,30 +399,30 @@ export function chooseNextRound(pack: LanguagePack, records: Records, session: S
       return { type, target, bubbles: shuffle(bubbles, rng) };
     }
     case 'word-match': {
-      const target = weightedPick(notLast(words), wordW, rng).id;
+      const target = weightedPick(fresh(words), wordW, rng).id;
       const distractors = pickDistractors(target, words.map((w) => w.id), 2, rng, true);
       return { type, target, options: shuffle([target, ...distractors], rng) };
     }
     case 'build': {
       const short = easy ? words.filter((w) => w.sounds.length <= 3) : words;
-      const w = weightedPick(notLast(short.length ? short : words), wordW, rng);
+      const w = weightedPick(fresh(short.length ? short : words), wordW, rng);
       const extra = easy ? 0 : w.sounds.length >= 3 ? 2 : 1;
       const spare = pickDistractors('', askable(known).filter((s) => !w.sounds.some((ws) => sameSound(ws, s))), extra, rng, false);
       return { type, word: w.id, tiles: shuffle([...w.sounds, ...spare], rng) };
     }
     case 'sort': {
       const real = rng() < 0.55;
-      if (real) return { type, item: weightedPick(notLast(words), wordW, rng).id, real: true };
-      return { type, item: weightedPick(notLast(aliens), (a) => needWeight(getRecord(records, 'alien', a.id), now), rng).id, real: false };
+      if (real) return { type, item: weightedPick(fresh(words), wordW, rng).id, real: true };
+      return { type, item: weightedPick(fresh(aliens), alienW, rng).id, real: false };
     }
     case 'blend': {
-      const pool = notLast(words.filter((w) => w.sounds.length >= 2));
+      const pool = fresh(words.filter((w) => w.sounds.length >= 2));
       const w = weightedPick(pool.length ? pool : words, wordW, rng);
       return { type, word: w.id };
     }
     case 'real-or-alien': {
-      const real = weightedPick(notLast(words), wordW, rng);
-      const alien = weightedPick(aliens, (w) => needWeight(getRecord(records, 'alien', w.id), now), rng);
+      const real = weightedPick(fresh(words), wordW, rng);
+      const alien = weightedPick(fresh(aliens), alienW, rng);
       return { type, real: real.id, alien: alien.id, realFirst: rng() < 0.5 };
     }
     case 'tricky': {
@@ -534,6 +560,7 @@ export function noteRound(session: SessionState, round: Round): SessionState {
     ...session,
     lastTypes: [...session.lastTypes, round.type].slice(-3),
     lastTarget: roundTarget(round),
+    recent: [...(session.recent ?? []), roundTarget(round)].filter((x): x is string => !!x).slice(-8),
     pendingIntro: round.type === 'new-sound' ? null : session.pendingIntro,
     missStreak: round.type === 'dance-break' ? 0 : session.missStreak,
     easyNext: round.type === 'dance-break' ? true : session.easyNext,

@@ -26,6 +26,7 @@ import {
   rescuedAliens,
   sameSound,
   seenRecords,
+  setClipCheck,
   unlockedSounds,
   updateRecord,
   type GameId,
@@ -145,7 +146,8 @@ function checkRound(round: Round, records: Records, planetId: number) {
 
 // 1. A strong reader works through Planet 1, opens Planet 2 and plays every game.
 {
-  const { records, typeCounts, planetId } = play(0.95, 60, 1);
+  // 70 sessions: with ~190 words there's more reading practice per sound, so Planet 1 takes a few more games.
+  const { records, typeCounts, planetId } = play(0.95, 70, 1);
   assert.deepEqual(unlockedSounds(uk, 1, records), uk.planets[0].sounds, 'all of Planet 1 unlocked');
   assert.equal(planetId, 2, 'moves on to Planet 2');
   assert.ok(metSounds(uk, 2, records).length >= 8, 'meets plenty of Planet 2 sounds');
@@ -234,3 +236,38 @@ function checkRound(round: Round, records: Records, planetId: number) {
 }
 
 console.log('coach tests passed');
+
+// Freshness: within a game, a word doesn't come back for a few rounds; unrecorded words never come up.
+{
+  const rng = mulberry32(7);
+  const now = Date.UTC(2027, 0, 1);
+  let records: Records = {};
+  for (const sd of uk.planets[0].sounds) {
+    records[`sound:${sd}`] = { ...emptyRecord('sound', sd), score: 0.9, best: 0.9, seen: 9, correct: 8, lastSeen: now - 86400000 };
+  }
+  for (const game of ['rocket', 'build', 'quiz'] as GameId[]) {
+    let session = newSession(1, 40, game);
+    const seen: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      const r = chooseNextRound(uk, records, session, now, rng);
+      session = noteRound(session, r);
+      const t = r.type === 'blend' || r.type === 'build' ? r.word : r.type === 'word-match' ? r.target : null;
+      if (t) {
+        assert.ok(!seen.slice(-5).includes(t), `${game}: ${t} repeated within 5 word rounds`);
+        seen.push(t);
+      }
+    }
+    assert.ok(new Set(seen).size >= Math.min(seen.length, 12), `${game}: plenty of different words (${new Set(seen).size})`);
+  }
+  // Pretend only the original words are recorded: the new ones must never be picked.
+  const recorded = new Set('at in it an am sat pat tap mat map man pan nap tan sad mad dad pad tip sit pit pin tin dip sip did dim'.split(' '));
+  setClipCheck((key) => !key.startsWith('words/') || recorded.has(key.slice(6)));
+  let session = newSession(1, 60, 'rocket');
+  for (let i = 0; i < 60; i++) {
+    const r = chooseNextRound(uk, records, session, now, rng);
+    session = noteRound(session, r);
+    if (r.type === 'blend') assert.ok(recorded.has(r.word), `unrecorded word ${r.word} picked`);
+  }
+  setClipCheck(() => true);
+  console.log('freshness and recording checks passed');
+}

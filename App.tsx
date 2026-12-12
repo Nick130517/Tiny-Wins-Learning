@@ -10,8 +10,12 @@ import { Fredoka_700Bold } from '@expo-google-fonts/fredoka/700Bold';
 import { Andika_400Regular } from '@expo-google-fonts/andika/400Regular';
 import { Andika_700Bold } from '@expo-google-fonts/andika/700Bold';
 import { AppProvider, useApp } from './src/app/AppContext';
-import { initAudio } from './src/audio/player';
+import { hasClip, initAudio } from './src/audio/player';
 import { applyOnLaunch } from './src/app/updates';
+import { setClipCheck } from './src/coach/coach';
+
+// Words without a recording yet stay out of the games until their clip is added.
+setClipCheck(hasClip);
 import WelcomeScreen from './src/screens/WelcomeScreen';
 import HubScreen from './src/screens/HubScreen';
 import MapScreen from './src/screens/MapScreen';

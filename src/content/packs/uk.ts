@@ -30,7 +30,10 @@ const alien = (id: string, colour: string, eyes: 1 | 2 | 3, antennae: 0 | 1 | 2,
   planet,
 });
 
-const P1_WORDS = 'at in it an am sat pat tap mat map man pan nap tan sad mad dad pad tip sit pit pin tin dip sip did dim';
+const P1_WORDS =
+  'at in it an am sat pat tap mat map man pan nap tan sad mad dad pad tip sit pit pin tin dip sip did dim' +
+  ' pip nip sap nan dam mid' + // Dec 2026: more words so early games repeat less
+  ' taps pats mats maps naps pans pins tins tips sips dips pits'; // plurals with s
 const P2_WORDS: [string, string?][] = [
   ['got'], ['dog'], ['dig'], ['pig'], ['cot'], ['cap'], ['can'], ['cat'], ['kit'], ['kid'], ['dot'], ['pot'], ['top'], ['mop'], ['nod'], ['on'], ['not'], ['gap'], ['tag'],
   ['duck', 'd u ck'], ['sock', 's o ck'], ['kick', 'k i ck'], ['pick', 'p i ck'], ['back', 'b a ck'], ['neck', 'n e ck'], ['rock', 'r o ck'], ['sack', 's a ck'],
@@ -38,6 +41,17 @@ const P2_WORDS: [string, string?][] = [
   ['hat'], ['hen'], ['hot'], ['hug'], ['big'], ['bed'], ['bus'], ['bag'], ['fan'], ['fun'], ['fig'], ['leg'], ['lip'], ['log'], ['let'],
   ['off', 'o ff'], ['puff', 'p u ff'], ['huff', 'h u ff'], ['bell', 'b e ll'], ['doll', 'd o ll'], ['hill', 'h i ll'], ['tell', 't e ll'],
   ['mess', 'm e ss'], ['kiss', 'k i ss'], ['boss', 'b o ss'], ['less', 'l e ss'], ['miss', 'm i ss'],
+  // Dec 2026: more words so games repeat less. Each one appears in games once its recording exists.
+  ['bat'], ['bit'], ['bet'], ['but'], ['bun'], ['bug'], ['bud'], ['bin'], ['cab'], ['cob'], ['cod'], ['cub'], ['cut'],
+  ['den'], ['dug'], ['fat'], ['fit'], ['fog'], ['fed'], ['fin'], ['hid'], ['him'], ['hip'], ['hit'], ['hop'], ['hum'], ['hut'],
+  ['lap'], ['lid'], ['lit'], ['lot'], ['mud'], ['mug'], ['pen'], ['peg'], ['pup'], ['pod'], ['rag'], ['ran'], ['rib'], ['rip'],
+  ['rub'], ['sum'], ['tub'], ['tug'],
+  ['lock', 'l o ck'], ['sick', 's i ck'], ['tick', 't i ck'], ['luck', 'l u ck'], ['pack', 'p a ck'], ['deck', 'd e ck'],
+  ['peck', 'p e ck'], ['lick', 'l i ck'], ['tuck', 't u ck'],
+  ['cuff', 'c u ff'], ['fell', 'f e ll'], ['fill', 'f i ll'], ['sell', 's e ll'], ['hiss', 'h i ss'], ['fuss', 'f u ss'],
+  ['moss', 'm o ss'], ['toss', 't o ss'],
+  ['cats'], ['hats'], ['cups'], ['pots'], ['pets'], ['nets'], ['rats'], ['mops'], ['tops'], ['bats'], ['caps'],
+  ['ducks', 'd u ck s'], ['socks', 's o ck s'],
 ];
 
 export const uk: LanguagePack = {
