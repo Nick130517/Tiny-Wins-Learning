@@ -10,7 +10,7 @@ import { store } from '../data/store';
 import type { Records } from '../coach/coach';
 import type { SessionLog } from '../data/types';
 import { alienPalette, colors, fonts } from '../theme';
-import { checkNow, runningLabel, updatesEnabled, type CheckResult } from '../app/updates';
+import { checkNow, runningLabel, updateDetails, updatesEnabled, type CheckResult } from '../app/updates';
 import { downloadOfflineModel, listeningSupported, micGranted, offlineModelState, requestMic } from '../audio/listen';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -392,6 +392,7 @@ function SmallLink({ label, onPress, danger }: { label: string; onPress: () => v
 /** Shows which update is running, with a button to fetch a newer one straight away. */
 function UpdatesCard() {
   const [status, setStatus] = useState<CheckResult | 'checking' | null>(null);
+  const [details, setDetails] = useState<string[] | null>(null);
   const message: Record<CheckResult | 'checking', string> = {
     checking: 'Checking…',
     none: 'You have the newest version.',
@@ -417,6 +418,24 @@ function UpdatesCard() {
         />
       ) : null}
       {status && status !== 'checking' ? <Body style={{ fontSize: 14, color: colors.inkSoft, marginTop: 8 }}>{message[status]}</Body> : null}
+      <Pressable
+        onPress={async () => {
+          tapFeedback();
+          setDetails(details ? null : await updateDetails());
+        }}
+        style={{ marginTop: 10 }}
+      >
+        <Text style={{ fontFamily: fonts.heading, fontSize: 14, color: colors.sky }}>{details ? 'Hide details' : 'Show details'}</Text>
+      </Pressable>
+      {details ? (
+        <View style={{ marginTop: 6, gap: 2 }}>
+          {details.map((l, i) => (
+            <Text key={i} style={{ fontFamily: fonts.body, fontSize: 12, color: colors.inkSoft }} selectable>
+              {l}
+            </Text>
+          ))}
+        </View>
+      ) : null}
     </Card>
   );
 }
