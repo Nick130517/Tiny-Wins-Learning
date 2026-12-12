@@ -4,6 +4,7 @@
 // the next time the app opens. Grown-ups can also check by hand from the grown-ups area.
 import { Platform } from 'react-native';
 import * as Updates from 'expo-updates';
+import { audioLog } from '../audio/player';
 
 const LAUNCHED_AT = Date.now();
 const RELOAD_WINDOW_MS = 8000;
@@ -60,6 +61,10 @@ export async function updateDetails(): Promise<string[]> {
     `Running: ${Updates.isEmbeddedLaunch ? 'built-in code' : `update ${(Updates.updateId ?? '').slice(0, 8)}`}`,
   ];
   if (Updates.isEmergencyLaunch) lines.push(`Fell back to built-in code: ${Updates.emergencyLaunchReason ?? 'unknown reason'}`);
+  const sound = audioLog().slice(-6);
+  const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  lines.push(sound.length ? 'Sound since the app opened:' : 'Sound: no problems since the app opened.');
+  for (const e of sound) lines.push(`  ${hhmm(e.at)} ${e.msg}`);
   if (!updatesEnabled()) return lines;
   try {
     const log = await Updates.readLogEntriesAsync(48 * 60 * 60 * 1000);

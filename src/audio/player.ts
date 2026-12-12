@@ -18,7 +18,24 @@ let current: { key: string; player: AudioPlayer } | null = null;
 let token = 0;
 let effectsOn = true;
 
-const AUDIO_MODE = { playsInSilentMode: true, shouldPlayInBackground: false, interruptionMode: 'mixWithOthers' } as const;
+const AUDIO_MODE = {
+  playsInSilentMode: true,
+  shouldPlayInBackground: false,
+  interruptionMode: 'mixWithOthers',
+  shouldRouteThroughEarpiece: false, // always the loudspeaker, even straight after the microphone
+} as const;
+
+// A short in-memory log of audio trouble, shown under "Show details" in the grown-ups area.
+const log: { at: number; msg: string }[] = [];
+function note(msg: string) {
+  log.push({ at: Date.now(), msg });
+  if (log.length > 12) log.shift();
+}
+export function audioLog() {
+  return log.slice();
+}
+
+let failStreak = 0;
 
 export async function initAudio() {
   try {
@@ -28,9 +45,30 @@ export async function initAudio() {
   }
 }
 
+/**
+ * Throw away every loaded player and set the audio mode again. Players are rebuilt on next use.
+ * Used after the microphone, and automatically when clips stop playing.
+ */
+export async function resetAudio(reason: string) {
+  stopAudio();
+  await rebuild(reason);
+}
+
+async function rebuild(reason: string) {
+  for (const p of cache.values()) release(p);
+  cache.clear();
+  for (const p of sfx.values()) release(p);
+  sfx.clear();
+  current = null;
+  failStreak = 0;
+  note(`audio reset: ${reason}`);
+  await initAudio();
+}
+
 /** Take the speaker back after speech recognition has had the microphone. */
 export async function reclaimAudio() {
-  await initAudio();
+  await wait(300); // let the recogniser finish letting go
+  await resetAudio('after listening');
 }
 
 export function setEffectsEnabled(on: boolean) {
@@ -168,6 +206,21 @@ export async function play(key: string): Promise<boolean> {
     release(p);
     const fresh = getPlayer(key);
     if (fresh) result = await attempt(key, fresh, my);
+  }
+  if (result === 'failed' && token === my) {
+    failStreak += 1;
+    note(`clip didn't play: ${key}`);
+    if (failStreak >= 2) {
+      // Sound has stopped working: start the whole audio system afresh and try this clip once more.
+      await rebuild('clips stopped playing'); // keeps this play's turn, unlike resetAudio
+      if (token === my) {
+        const again = getPlayer(key);
+        if (again) result = await attempt(key, again, my);
+        if (result === 'failed') note(`still silent after reset: ${key}`);
+      }
+    }
+  } else if (result === 'played') {
+    failStreak = 0;
   }
   if (token === my) current = null;
   return result === 'played';
