@@ -9,7 +9,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { Alien, native } from '../../components/art';
 import type { Alien as AlienSpec, ZibLineKey } from '../../content/types';
-import { effect, play, reclaimAudio, stopAudio } from '../../audio/player';
+import { effect, play, reclaimAudio, stopAudio, noteAudio } from '../../audio/player';
 import { holdListen, type HoldListening } from '../../audio/listen';
 import { colors, fonts } from '../../theme';
 import { NextButton } from './parts';
@@ -114,6 +114,7 @@ export function ReadAloudMoment({
 
   const onResult = async (r: string) => {
     session.current = null;
+    noteAudio(`listened for "${word}": ${r}`);
     await reclaimAudio(); // give the speaker back after the microphone
     if (!alive()) return;
     if (r === 'heard') return celebrate();

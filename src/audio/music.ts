@@ -42,14 +42,13 @@ export function pauseMusic() {
   }
 }
 
-/** Stop and free the music player. */
+/** Stop the beat and rewind it. The player is kept for the next dance (making players is costly). */
 export function stopMusic() {
   if (!player) return;
   try {
     player.pause();
-    player.remove();
+    player.seekTo(0).catch(() => {});
   } catch {
-    // already released
+    // ignore
   }
-  player = null;
 }
