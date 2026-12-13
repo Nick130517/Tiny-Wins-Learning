@@ -104,8 +104,7 @@ export type ZibLineKey =
   | 'say_fast'
   | 'watch_me'
   | 'now_you'
-  | 'hold_say'
-  | 'hold_tip';
+  | 'tap_check';
 
 export interface LanguagePack {
   id: string;

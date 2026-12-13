@@ -15,10 +15,6 @@ export interface RoundApi {
   done: () => void;
   alive: () => boolean;
   sayItMoments: boolean;
-  /** Zib may listen for the word (grown-up turned it on, permission given, phone supports it). */
-  listen: boolean;
-  /** Called when Zib hears the child read a word aloud. */
-  onReadAloud: (word: string) => void;
   /** The coach wants an easier round (after misses). */
   easy: boolean;
   /** First round of this game session (so repeated instructions can be skipped later). */

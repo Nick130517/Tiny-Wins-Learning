@@ -24,7 +24,8 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.RECORD_AUDIO"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -37,18 +38,6 @@
         {
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
-        }
-      ],
-      [
-        "expo-speech-recognition",
-        {
-          "microphonePermission": "Zib listens when your child reads a word aloud. Speech is checked on this phone only and never recorded or saved.",
-          "speechRecognitionPermission": "Zib listens when your child reads a word aloud. Speech is checked on this phone only and never recorded or saved.",
-          "androidSpeechServicePackages": [
-            "com.google.android.googlequicksearchbox",
-            "com.google.android.as",
-            "com.google.android.tts"
-          ]
         }
       ],
       "expo-sqlite",

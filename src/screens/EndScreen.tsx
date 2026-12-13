@@ -65,11 +65,7 @@ export default function EndScreen({ summary }: { summary: SessionSummary }) {
               You read: <Text style={{ fontFamily: fonts.readBold }}>{summary.wordsRead.join(', ')}</Text>
             </Body>
           ) : null}
-          {summary.readAloud.length ? (
-            <Body style={{ textAlign: 'center', marginTop: 6 }}>
-              You read out loud: <Text style={{ fontFamily: fonts.readBold }}>{summary.readAloud.join(', ')}</Text>
-            </Body>
-          ) : null}
+
           {summary.newSounds.length ? (
             <Body style={{ textAlign: 'center', marginTop: 6 }}>
               New sound{summary.newSounds.length > 1 ? 's' : ''} found: <Text style={{ fontFamily: fonts.readBold, fontSize: 22 }}>{summary.newSounds.join('  ')}</Text>

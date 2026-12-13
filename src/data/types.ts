@@ -24,8 +24,6 @@ export interface Settings {
   sayItMoments: boolean; // "Say it to your alien!" pauses
   soundEffects: boolean;
   familyPlan: boolean; // paid plan; a testing switch until Google Play billing is added
-  readAloud: boolean; // Zib listens (on the phone only) when the child reads a blended word aloud
-  readAloudSetupDone: boolean; // the grown-up has seen the one-time microphone explanation
   skipPlanetOrder: boolean; // testing: open Planet 2 without finishing Planet 1
   profileId: number | null; // last child who played
 }
@@ -35,8 +33,6 @@ export const DEFAULT_SETTINGS: Settings = {
   sayItMoments: true,
   soundEffects: true,
   familyPlan: false,
-  readAloud: true,
-  readAloudSetupDone: false,
   skipPlanetOrder: false,
   profileId: null,
 };

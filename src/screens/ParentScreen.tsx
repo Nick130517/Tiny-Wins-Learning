@@ -11,7 +11,6 @@ import type { Records } from '../coach/coach';
 import type { SessionLog } from '../data/types';
 import { alienPalette, colors, fonts } from '../theme';
 import { checkNow, runningLabel, updateDetails, updatesEnabled, type CheckResult } from '../app/updates';
-import { downloadOfflineModel, listeningSupported, micGranted, offlineModelState, requestMic } from '../audio/listen';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -130,13 +129,12 @@ export default function ParentScreen() {
             ))}
           </View>
           <Toggle
-            label={'"Say it to your alien!" moments'}
-            help="A pause for your child to say the word out loud. Nothing is recorded."
+            label={'"Say it, then check" moments'}
+            help="After sounding out a word, your child says it out loud, then taps their alien to hear Zib read it."
             value={settings.sayItMoments}
             onChange={(v) => updateSettings({ sayItMoments: v })}
           />
           <Toggle label="Sound effects" value={settings.soundEffects} onChange={(v) => updateSettings({ soundEffects: v })} />
-          <ReadAloudSetting />
         </Card>
 
         <Card style={{ marginRight: 6 }}>
@@ -230,7 +228,7 @@ export default function ParentScreen() {
         <Card style={{ marginRight: 6 }}>
           <H2>Privacy</H2>
           <Body style={{ fontSize: 15, marginTop: 4 }}>
-            Everything stays on this phone: no accounts, no ads and no tracking. The microphone is only used when "Zib listens" is on, and only to spot the word being read; speech is checked on this phone and nothing is recorded, saved or sent. Removing a child deletes their progress for good.
+            Everything stays on this phone: no accounts, no ads, no tracking and no microphone. Removing a child deletes their progress for good.
           </Body>
           <Body style={{ fontSize: 13, color: colors.inkSoft, marginTop: 10 }}>
             Tiny Wins Learning {Constants.expoConfig?.version ?? ''} · tinywinslearning.com
@@ -262,75 +260,6 @@ export default function ParentScreen() {
         }}
       />
     </Screen>
-  );
-}
-
-/** "Zib listens when your child reads aloud": switch plus the permission and speech-pack steps. */
-function ReadAloudSetting() {
-  const { settings, updateSettings } = useApp();
-  const supported = listeningSupported();
-  const [note, setNote] = useState<string | null>(null);
-  const [needsModel, setNeedsModel] = useState(false);
-
-  useEffect(() => {
-    if (!supported || !settings.readAloud) return;
-    (async () => {
-      if (!(await micGranted())) setNote('Microphone is off for this app, so Zib uses a tap button. Switch this off and on again to allow it.');
-      else if ((await offlineModelState()) === 'missing') {
-        setNeedsModel(true);
-        setNote("This phone needs Google's offline English speech pack before Zib can listen.");
-      }
-    })();
-  }, [supported, settings.readAloud]);
-
-  const turnOn = async () => {
-    setNote(null);
-    setNeedsModel(false);
-    const mic = await requestMic();
-    if (!mic.granted) {
-      await updateSettings({ readAloud: false, readAloudSetupDone: true });
-      setNote(
-        mic.canAskAgain
-          ? 'Microphone not allowed, so listening stays off.'
-          : "Microphone is blocked for this app. Allow it in your phone's Settings > Apps > Tiny Wins Learning > Permissions, then switch this on.",
-      );
-      return;
-    }
-    await updateSettings({ readAloud: true, readAloudSetupDone: true });
-    if ((await offlineModelState()) === 'missing') {
-      setNeedsModel(true);
-      setNote("One more step: this phone needs Google's offline English speech pack (a one-off download, best on Wi-Fi).");
-    }
-  };
-
-  return (
-    <View>
-      <Toggle
-        label="Zib listens when your child reads aloud"
-        help="An extra celebration when Zib hears the word. Checked on this phone only; nothing is recorded. Never marks your child down."
-        value={supported && settings.readAloud}
-        onChange={(v) => (v ? turnOn() : updateSettings({ readAloud: false, readAloudSetupDone: true }))}
-      />
-      {!supported ? (
-        <Text style={{ fontFamily: fonts.body, fontSize: 13, color: colors.inkSoft, marginTop: 6 }}>
-          Listening works in the installed app. It isn't available in Expo Go or the web preview.
-        </Text>
-      ) : null}
-      {note ? <Text style={{ fontFamily: fonts.body, fontSize: 13, color: colors.coral, marginTop: 6 }}>{note}</Text> : null}
-      {needsModel ? (
-        <Button
-          label="Download speech pack"
-          size="sm"
-          colour={colors.white}
-          style={{ marginTop: 10, alignSelf: 'flex-start' }}
-          onPress={async () => {
-            const r = await downloadOfflineModel();
-            setNeedsModel(false);
-            setNote(r === 'started' ? 'Download started. Listening will work once it finishes.' : "Couldn't start the download. Try again on Wi-Fi.");
-          }}
-        />
-      ) : null}
-    </View>
   );
 }
 

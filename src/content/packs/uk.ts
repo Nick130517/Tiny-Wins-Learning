@@ -179,8 +179,7 @@ export const uk: LanguagePack = {
     say_fast: 'Now say the sounds fast, and read the word!',
     watch_me: 'Watch me first!',
     now_you: "Now it's your turn!",
-    hold_say: 'Hold the button and say the word.',
-    hold_tip: 'Keep holding the button while you talk!',
+    tap_check: 'Say it out loud, then tap your alien to check!',
   },
   zibLineFallback: {
     dance_come_on: 'dance_break',
@@ -188,7 +187,7 @@ export const uk: LanguagePack = {
     tap_each: 'sound_out',
     say_fast: 'blend',
     watch_me: 'listen',
-    hold_say: 'say_it',
+    tap_check: 'say_it',
   },
   parentTips: {
     s: "Spot 's' on signs and shop names; hiss like a snake together.",

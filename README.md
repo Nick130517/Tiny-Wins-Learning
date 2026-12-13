@@ -16,7 +16,6 @@ Built with Expo SDK 58 / React Native, TypeScript, expo-sqlite (progress stays o
 
 Tip: the project builds best outside OneDrive (OneDrive can lock `node_modules`). Copy the folder to `C:\Users\Admin\Documents\tiny-wins-learning` or push it to a GitHub repo first.
 
-**Zib listens needs the installed app.** Expo Go and the web preview can't use the speech module, so there the say-it moment shows the "I said it!" button instead. Build the APK below to test listening.
 
 ## Make an installable APK (for testers)
 
@@ -46,15 +45,14 @@ EAS builds it in the cloud and gives you a link to the `.apk`. Use `--profile pr
   - *New sound*: meet a sound, tap the letter to hear it again.
   - *Sound hunt*: hear a sound, tap the letter.
   - *Word match*: hear a word, tap the written word (distractors differ by one letter: sat / sit / sad).
-  - *Sound it out*: letters light up with their sounds, then the whole word, then "Say it to your alien!". With **Zib listens** on, the phone listens for that one word (on-device speech recognition, nothing recorded) and, when it hears it, the alien jumps and spins, confetti bursts and Zib says "Wow, I heard you!". If it doesn't catch the word, the alien still cheers ("Great try!"); silence gets one friendly nudge, then a tap button. It never affects scores.
+  - *Sound it out* (Word rocket and the blend rounds): Zib shows how the first time; then only the next letter glows, with a pointing hand, and each tap plays its sound; a finger slides under the word to blend it; then "Say it out loud, then tap your alien to check!": the alien jumps and Zib reads the word, so children check themselves. No microphone. It never affects scores.
   - *Real or alien?*: read two words, tap the real one. The alien word is then played too.
   - *Tricky words*: the, I, to, no, go, into.
   - *Dance break*: after 3 misses in a row.
 - **Smart coach** (`src/coach/coach.ts`): confidence score per sound and word; quick right answers count more; weak and not-seen-lately items come up more (spaced repetition); a new sound unlocks only when the current ones are solid (with safety valves so no child is ever stuck); two misses in a row steps back to an easier round. Rewards never go backwards: a rescued alien stays rescued.
 - **End of mission**: stars, words read, new sounds, aliens rescued, ship repairs.
 - **Alien crew**: 8 aliens, each named after an alien word (Mip, Nid, Tid, Pim, Dit, Nim, Pid, Dat) and rescued by mastering a sound. Tap one to hear its name.
-- **Reading out loud setup**: straight after adding the first child, a grown-up screen explains Zib listens and asks for the microphone, then offers Google's offline English speech pack if the phone needs it (so speech never leaves the phone).
-- **Grown-ups area** (behind a times-table gate): Solid / Working on / Not started sounds, words read, sessions and minutes this week, a "try at home" tip, settings (questions per session, say-it moments, sound effects, Zib listens), add/rename/reset/remove children, privacy note, and a **testing-only** family plan switch.
+- **Grown-ups area** (behind a times-table gate): Solid / Working on / Not started sounds, words read, sessions and minutes this week, a "try at home" tip, settings (questions per session, say-it-then-check moments, sound effects, app updates and a sound log), add/rename/reset/remove children, privacy note, and a **testing-only** family plan switch.
 
 ## Placeholders to replace
 
@@ -76,7 +74,6 @@ src/content/                 language pack (UK), audio manifest (generated)
 src/coach/coach.ts           smart coach rules (no React Native, unit-tested)
 src/data/store.ts            SQLite storage (store.web.ts for browser preview)
 src/audio/player.ts          one-clip-at-a-time audio + sound effects
-src/audio/listen.ts          Zib listens: on-device speech recognition for one word
 src/audio/wordMatch.ts       did the recogniser hear the word? (unit-tested)
 src/components/              artwork, buttons, cards, modal
 src/screens/                 Welcome, Hub, Map, Crew, End, ParentGate, Parent
@@ -92,4 +89,4 @@ scripts/gen-audio-manifest.mjs
 3. Kids' artwork into `art.tsx`.
 4. Planet 2 content (g, o, c, k, ck, e, u, r, h, b, f, ff, l, ll, ss) as a new section of the language pack.
 5. Google Play billing for the family plan; then the 12-tester closed test.
-6. Privacy policy and Play Console Data safety: say the app uses the microphone only for on-device speech recognition when a grown-up turns it on, and that nothing is recorded, stored or shared.
+6. Privacy policy and Play Console Data safety: no microphone, no accounts, no data collected or shared; progress stays on the phone.

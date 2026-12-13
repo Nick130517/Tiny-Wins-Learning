@@ -12,7 +12,6 @@ export interface SessionSummary {
   wordsRead: string[];
   newSounds: SoundId[];
   rescued: string[]; // alien ids rescued during this session
-  readAloud: string[]; // words Zib heard the child read out loud
   finished: boolean; // false if stopped early
   missionBonus: number;
   streak: number;

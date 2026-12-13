@@ -6,7 +6,7 @@
 //    Tapping it plays its sound; the child says it too. Then the next one lights up.
 // 3. "Now say the sounds fast, and read the word!" A finger slides under the word,
 //    lighting each letter in turn: the blending slide.
-// 4. Read it aloud to the alien (hold-to-talk), or Zib reads it if listening is off.
+// 4. Say it out loud, then tap the alien to check (Zib reads it); or Zib just reads it if those moments are off.
 // 5. Word rocket: blast off!
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
@@ -19,7 +19,7 @@ import type { Round } from '../../coach/coach';
 import { effect, play } from '../../audio/player';
 import { colors, fonts } from '../../theme';
 import { NextButton, Tile, type TileState } from './parts';
-import { ReadAloudMoment } from './ReadAloud';
+import { SayItMoment } from './SayIt';
 import type { RoundApi } from './rounds';
 
 const TILE = 74; // width of a 'small' tile
@@ -154,7 +154,7 @@ export function BlendRound({ round, api }: { round: Extract<Round, { type: 'blen
     if (!api.alive()) return;
     setHandOn(false);
     if (api.sayItMoments) {
-      go('say'); // the read-aloud moment takes over and says the word at the end
+      go('say'); // the say-it-then-check moment takes over and says the word
       return;
     }
     await wait(1800); // time to say it themselves before Zib does
@@ -275,14 +275,11 @@ export function BlendRound({ round, api }: { round: Extract<Round, { type: 'blen
       <StepHint phase={phase} />
 
       {phase === 'say' ? (
-        <ReadAloudMoment
-          word={word.text}
+        <SayItMoment
           wordAudio={word.audio}
           alien={alien}
-          listen={api.listen}
           say={api.say}
           alive={api.alive}
-          onHeard={api.onReadAloud}
           onDone={async () => {
             await blastOff();
             api.done();

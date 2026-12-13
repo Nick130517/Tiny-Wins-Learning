@@ -3,7 +3,6 @@
 // and checks the coach's rules hold. Run: npm test
 import assert from 'node:assert/strict';
 import { uk } from '../src/content/packs/uk';
-import { heardWord } from '../src/audio/wordMatch';
 import {
   GAMES,
   applyAnswer,
@@ -200,17 +199,6 @@ function checkRound(round: Round, records: Records, planetId: number) {
   for (let i = 0; i < 6; i++) bad = updateRecord(bad, false, 1000, 100 + i);
   assert.ok(rescuedAliens(uk, { [bad.key]: bad }).includes('mip'), 'Mip stays rescued');
   assert.ok(buildReport(uk, 1, { [bad.key]: bad }).workingOn.includes('s'), 'parent report stays honest');
-}
-
-// 6. Read-aloud matching: finds the word among the recogniser's guesses, never invents a match.
-{
-  assert.ok(heardWord('sat', ['Sat.']), 'case and punctuation ignored');
-  assert.ok(heardWord('sat', ['that', 'sad', 'sat']), 'any alternative counts');
-  assert.ok(heardWord('pin', ['I said pin']), 'word inside a phrase counts');
-  assert.ok(heardWord('in', ['inn']), 'look-alike spelling counts');
-  assert.ok(!heardWord('sat', ['sad', 'set']), 'a different word does not count');
-  assert.ok(!heardWord('at', ['that', 'cat']), 'no partial-word matches');
-  for (const w of uk.words) assert.ok(heardWord(w.text, [w.text]), w.text);
 }
 
 // 7. Daily mission and streak.

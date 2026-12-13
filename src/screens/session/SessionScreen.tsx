@@ -26,7 +26,6 @@ import {
   type SessionState,
 } from '../../coach/coach';
 import { effect, hasClip, play, stopAudio, zibKey } from '../../audio/player';
-import { listeningSupported, micGranted } from '../../audio/listen';
 import { colors, fonts } from '../../theme';
 import { StarBurst } from './parts';
 import { NewSoundRound, RealOrAlienRound, SoundHuntRound, TrickyRound, WordMatchRound, type RoundApi } from './rounds';
@@ -62,7 +61,6 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
     correct: 0,
     rounds: 0,
     wordsRead: [] as string[],
-    readAloud: [] as string[],
     newSounds: [] as string[],
     rescuedBefore: rescuedAliens(uk, app.records),
     scoredAtIntro: -99, // space new sounds out: at least 2 marked questions between introductions
@@ -84,13 +82,6 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
   const [dance, setDance] = useState(0);
   const [done, setDone] = useState(0);
   const [paused, setPaused] = useState(false);
-  // Listening needs: the grown-up's switch, the say-it moments, a phone that supports it, and mic permission.
-  const [canListen, setCanListen] = useState(false);
-  useEffect(() => {
-    if (!settings.readAloud || !settings.sayItMoments || !listeningSupported()) return;
-    micGranted().then(setCanListen);
-  }, [settings.readAloud, settings.sayItMoments]);
-
   const say = useCallback(async (key: ZibLineKey) => {
     if (!alive.current) return;
     setLine(uk.zibLines[key]);
@@ -131,7 +122,6 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
         correct: s.correct,
         stars: session.current.stars,
         wordsRead: Array.from(new Set(s.wordsRead)),
-        readAloud: Array.from(new Set(s.readAloud)),
         newSounds: s.newSounds,
         rescued: after.filter((a) => !s.rescuedBefore.includes(a)),
         finished,
@@ -233,10 +223,6 @@ export default function SessionScreen({ planetId, game }: { planetId: number; ga
     done: roundDone,
     alive: () => alive.current && !paused,
     sayItMoments: settings.sayItMoments,
-    listen: canListen,
-    onReadAloud: (w: string) => {
-      summary.current.readAloud.push(w);
-    },
     easy: session.current.easyNext || session.current.missStreak >= 2,
     first: roundCount.current <= 1,
     game,

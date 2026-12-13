@@ -5,27 +5,11 @@ import { Alien } from '../components/art';
 import { Body, Button, Card, H1, H2, Screen, tapFeedback } from '../components/ui';
 import { uk } from '../content/packs/uk';
 import { alienPalette, colors, fonts } from '../theme';
-import { listeningSupported } from '../audio/listen';
-import ReadAloudSetupScreen from './ReadAloudSetup';
 
 /** First screen: "Who's playing?" (and the first-time setup when there are no children yet). */
 export default function WelcomeScreen() {
-  const { profiles, selectProfile, go, addProfile, profileLimit, settings, updateSettings } = useApp();
+  const { profiles, selectProfile, go, addProfile, profileLimit } = useApp();
   const [adding, setAdding] = useState(profiles.length === 0);
-  const [micStep, setMicStep] = useState(false);
-
-  // One-time "reading out loud" step for grown-ups, straight after adding a child.
-  if (micStep) {
-    return (
-      <ReadAloudSetupScreen
-        onFinished={async (enabled) => {
-          await updateSettings({ readAloud: enabled, readAloudSetupDone: true });
-          setMicStep(false);
-          go({ name: 'hub' });
-        }}
-      />
-    );
-  }
 
   if (adding) {
     return (
@@ -36,8 +20,7 @@ export default function WelcomeScreen() {
           const p = await addProfile(name, colour);
           await selectProfile(p.id);
           setAdding(false);
-          if (!settings.readAloudSetupDone && listeningSupported()) setMicStep(true);
-          else go({ name: 'hub' });
+          go({ name: 'hub' });
         }}
       />
     );
